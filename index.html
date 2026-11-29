@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 Weather Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; display: flex; justify-content: center; padding: 2rem 1rem; }
+    .container { width: 100%; max-width: 850px; }
+    header { text-align: center; margin-bottom: 2rem; }
+    header h1 { font-size: 1.8rem; margin-bottom: 0.4rem; }
+    header p { color: #94a3b8; font-size: 0.9rem; }
+
+    .config-bar {
+      display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;
+      background: #1e293b; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem;
+    }
+    .config-bar input {
+      padding: 0.6rem 0.9rem; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: #f8fafc; font-size: 0.9rem;
+    }
+    .config-bar button {
+      padding: 0.6rem 1.2rem; border-radius: 8px; border: none;
+      background: #3b82f6; color: white; font-weight: 600; cursor: pointer;
+    }
+    .config-bar button:hover { background: #2563eb; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .card {
+      background: #1e293b; padding: 1.5rem; border-radius: 12px; text-align: center;
+      border: 1px solid #334155;
+    }
+    .card h3 { color: #94a3b8; font-size: 0.95rem; font-weight: 500; margin-bottom: 0.5rem; }
+    .card .value { font-size: 2.5rem; font-weight: 700; }
+    .temp { color: #f97316; }
+    .hum { color: #38bdf8; }
+
+    .chart-box { background: #1e293b; padding: 1.5rem; border-radius: 12px; border: 1px solid #334155; }
+    .status { text-align: center; margin-top: 1rem; font-size: 0.85rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ESP32 DHT22 Weather Monitor</h1>
+      <p>Channel 3596749 — Live telemetry from ThingSpeak (Auto-refreshes every 15s)</p>
+    </header>
+
+    <!-- Pre-filled with Channel 3596749 (add Read API Key only if channel is private) -->
+    <div class="config-bar">
+      <input type="text" id="channelId" value="3596749" placeholder="ThingSpeak Channel ID" />
+      <input type="text" id="readKey" placeholder="Read API Key (if private)" />
+      <button onclick="saveAndFetch()">Connect</button>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>Temperature (Field 1)</h3>
+        <div class="value temp" id="tempVal">-- °C</div>
+      </div>
+      <div class="card">
+        <h3>Humidity (Field 2)</h3>
+        <div class="value hum" id="humVal">-- %</div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <canvas id="weatherChart"></canvas>
+    </div>
+
+    <div class="status" id="statusText">Loading data from Channel 3596749...</div>
+  </div>
+
+  <script>
+    const DEFAULT_CHANNEL_ID = "3596749";
+    const DEFAULT_READ_API_KEY = "NHGVSEKQWXI9F7CL";
+
+    const channelInput = document.getElementById("channelId");
+    const keyInput = document.getElementById("readKey");
+
+    channelInput.value = localStorage.getItem("ts_channel") || DEFAULT_CHANNEL_ID;
+    keyInput.value = localStorage.getItem("ts_read_key") || DEFAULT_READ_API_KEY;
+
+    const ctx = document.getElementById("weatherChart").getContext("2d");
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          { label: "Temperature (°C)", data: [], borderColor: "#f97316", backgroundColor: "rgba(249,115,22,0.1)", tension: 0.3 },
+          { label: "Humidity (%)", data: [], borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.1)", tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          x: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
+        },
+        plugins: { legend: { labels: { color: "#f8fafc" } } }
+      }
+    });
+
+    function saveAndFetch() {
+      localStorage.setItem("ts_channel", channelInput.value.trim());
+      localStorage.setItem("ts_read_key", keyInput.value.trim());
+      fetchWeatherData();
+    }
+
+    async function fetchWeatherData() {
+      const channelId = channelInput.value.trim() || DEFAULT_CHANNEL_ID;
+      const readKey = keyInput.value.trim();
+
+      let url = `https://api.thingspeak.com/channels/${channelId}/feeds.json?results=20`;
+      if (readKey) url += `&api_key=${readKey}`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Check if Channel 3596749 is public or enter its Read API Key");
+        const data = await res.json();
+        const feeds = data.feeds;
+
+        if (!feeds || feeds.length === 0) {
+          document.getElementById("statusText").innerText = "Connected to 3596749, but no data entries found yet.";
+          return;
+        }
+
+        const latest = feeds[feeds.length - 1];
+        document.getElementById("tempVal").innerText = latest.field1 ? `${parseFloat(latest.field1).toFixed(1)} °C` : "-- °C";
+        document.getElementById("humVal").innerText = latest.field2 ? `${parseFloat(latest.field2).toFixed(1)} %` : "-- %";
+
+        chart.data.labels = feeds.map(f => new Date(f.created_at).toLocaleTimeString());
+        chart.data.datasets[0].data = feeds.map(f => f.field1);
+        chart.data.datasets[1].data = feeds.map(f => f.field2);
+        chart.update();
+
+        document.getElementById("statusText").innerText = `Last updated: ${new Date(latest.created_at).toLocaleString()}`;
+      } catch (err) {
+        document.getElementById("statusText").innerText = `Error: ${err.message}`;
+      }
+    }
+
+    fetchWeatherData();
+    setInterval(fetchWeatherData, 15000);
+  </script>
+</body>
+</html>
