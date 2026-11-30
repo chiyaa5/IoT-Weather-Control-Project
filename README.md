@@ -55,7 +55,7 @@ A real-time IoT weather monitoring system built with an **ESP32**, a **DHT22** t
 1. Push `index.html` to the root of your GitHub repository.
 2. Navigate to **Settings → Pages** in your repository.
 3. Under **Build and deployment → Branch**, select `main` and `/ (root)`, then click **Save**.
-4. Open your published GitHub Pages URL (`https://<your-username>.github.io/<repo-name>/`) to view live weather updates.
+4. Open your published GitHub Pages URL (https://chiyaa5.github.io/IoT-Weather-Control-Project/) to view live weather updates.
 
 ---
 
